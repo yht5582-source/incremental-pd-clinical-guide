@@ -8,7 +8,8 @@
 
 - `index.html`：頁面與樣式
 - `app.js`：評估與計算引擎（`PD.evaluate`、`PD.calculate`）及介面
-- `tests.cjs`：引擎與標記測試，執行 `node tests.cjs`
+- `teach.js`：示範病例 8 例、考題 20 題（基礎 10、高階 10）、心智圖（`#cases`、`#quiz`、`#map`）
+- `tests.cjs`：引擎、教學內容與標記測試，執行 `node tests.cjs`
 
 純靜態網站，推送到 `main` 後由 GitHub Pages 發布。更新 `app.js` 時請一併修改 `index.html` 內的 `?v=` 版本號。
 

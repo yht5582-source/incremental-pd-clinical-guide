@@ -108,4 +108,85 @@ test('non-integer days are refused', () => assert.throws(() => PD.calculate({...
 test('unconfirmed representativeness is refused', () => assert.throws(() => PD.calculate({...calc, representative:'no'})));
 test('D/P above 1 warns', () => assert.strictEqual(PD.calculate({...calc, dun:70}).warnings.length, 1));
 
+// Teaching content.
+const TEACH = require('./teach.js');
+test('eight teaching cases', () => assert.strictEqual(TEACH.cases.length, 8));
+for (const c of TEACH.cases) {
+  test(`case "${c.title}" matches the engine`, () => assert.strictEqual(PD.evaluate(c.s).level, c.level));
+  test(`case "${c.title}" is complete`, () => assert.ok(c.stem && c.answer && c.why.length && c.trap && c.data.length));
+}
+const byId = id => TEACH.cases.find(c => c.id === id);
+test('case 2 figures', () => {
+  const r = PD.calculate(byId('c2').calc);
+  assert.strictEqual(r.renal.toFixed(2), '1.03');
+  assert.strictEqual(r.peritoneal.toFixed(2), '1.00');
+  assert.strictEqual(r.total.toFixed(2), byId('c2').s.ktv);
+});
+test('case 3 figures, and the 7-day error it warns about', () => {
+  const c = byId('c3').calc, r = PD.calculate(c);
+  assert.strictEqual(r.renal.toFixed(2), '0.71');
+  assert.strictEqual(r.peritoneal.toFixed(2), '0.83');
+  assert.strictEqual(r.total.toFixed(2), byId('c3').s.ktv);
+  assert.strictEqual(PD.calculate({...c, days:7}).total.toFixed(2), '1.87');
+});
+test('case 1 uses a value the tool treats as no indication', () => assert.strictEqual(byId('c1').s.indication, 'no'));
+
+test('twenty questions, ten at each level', () => {
+  assert.strictEqual(TEACH.quiz.length, 20);
+  assert.strictEqual(TEACH.quiz.filter(q => q.level === '基礎').length, 10);
+  assert.strictEqual(TEACH.quiz.filter(q => q.level === '高階').length, 10);
+});
+test('answers are spread evenly across A-D', () => {
+  const n = [0, 0, 0, 0];
+  TEACH.quiz.forEach(q => n[q.a]++);
+  assert.deepStrictEqual(n, [5, 5, 5, 5]);
+});
+TEACH.quiz.forEach((q, i) => {
+  test(`Q${i + 1} has four distinct options and an explanation`, () => {
+    assert.strictEqual(new Set(q.o).size, 4);
+    assert.ok(q.why.length > 5);
+  });
+});
+test('the correct option is rarely the longest', () => {
+  const longest = TEACH.quiz.filter(q => q.o.every((t, j) => j === q.a || t.length < q.o[q.a].length));
+  assert.ok(longest.length <= 5, `correct option strictly longest in ${longest.length} questions`);
+});
+// Quiz arithmetic and thresholds recomputed from the engine.
+test('Q11 renal Kt/V', () => {
+  const r = PD.calculate({urine:1000,bun:60,uun:240,v:35,drain:0,dun:0,days:7,representative:'yes'});
+  assert.strictEqual(r.renal.toFixed(2), TEACH.quiz[10].o[TEACH.quiz[10].a]);
+});
+test('Q12 peritoneal Kt/V, and the 7-day distractor', () => {
+  const c = {urine:0,bun:60,v:40,drain:8,dun:45,representative:'yes'};
+  assert.strictEqual(PD.calculate({...c, days:5}).peritoneal.toFixed(2), TEACH.quiz[11].o[TEACH.quiz[11].a]);
+  assert.ok(TEACH.quiz[11].o.includes(PD.calculate({...c, days:7}).peritoneal.toFixed(2)));
+});
+test('Q3 and Q4 match the engine', () => {
+  assert.strictEqual(PD.evaluate(byId('c1').s).title, TEACH.quiz[2].o[TEACH.quiz[2].a]);
+  assert.strictEqual(PD.evaluate({mode:'follow',potassium:'6.3'}).title, TEACH.quiz[3].o[TEACH.quiz[3].a]);
+});
+
+const walk = n => typeof n === 'string' ? [n] : [n.t, ...n.c.flatMap(walk)];
+test('mind map covers the main branches', () => {
+  assert.strictEqual(TEACH.map.length, 8);
+  assert.ok(TEACH.map.flatMap(walk).length > 60);
+});
+test('bracket citations stay inside the nine references', () => {
+  const texts = [
+    ...TEACH.map.flatMap(walk),
+    ...TEACH.quiz.map(q => q.why),
+    ...TEACH.cases.flatMap(c => c.why)
+  ];
+  assert.strictEqual((html.match(/id="references">(.*?)<\/ol>/)[1].match(/<li>/g) || []).length, 9);
+  for (const t of texts) for (const m of t.matchAll(/\[(\d(?:,\d)*)\]/g))
+    for (const d of m[1].split(',')) assert.ok(+d >= 1 && +d <= 9, t);
+});
+test('new tabs are wired to panels', () => {
+  for (const id of ['quiz', 'map']) {
+    assert.ok(html.includes(`data-tab="${id}"`));
+    assert.ok(html.includes(`<section id="${id}"`));
+  }
+  assert.ok(/<script src="teach\.js\?v=/.test(html));
+});
+
 console.log(`${count} tests passed`);
