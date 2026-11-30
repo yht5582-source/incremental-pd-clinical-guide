@@ -71,7 +71,50 @@ if(typeof document!=='undefined'){
  function read(){const s={mode:form.querySelector('[name=mode]:checked').value};form.querySelectorAll('[id]').forEach(el=>{if(['INPUT','SELECT'].includes(el.tagName))s[el.id]=el.type==='checkbox'?el.checked:el.value});return s;}
  const levelLabels={urgent:'急症優先',increment:'醫師調整評估',prepare:'尚未啟動',review:'提前複評',incomplete:'資料不足',maintain:'目前維持',candidate:'低劑量候選'};
  function list(el,items){el.replaceChildren(...items.map(x=>{const li=document.createElement('li');li.textContent=x;return li}));}
- function update(){currentState=read();currentResult=PD.evaluate(currentState);const r=currentResult;$('result').dataset.level=r.level;$('result-label').textContent=levelLabels[r.level];$('result-title').textContent=r.title;$('result-intro').textContent=r.intro;list($('result-reasons'),r.reasons);list($('result-actions'),r.actions);$('progress').style.width=(r.complete/r.total*100)+'%';$('completion').textContent=`核心資料 ${r.complete} / ${r.total} 項已填寫。${r.missing.length?'仍缺：'+r.missing.map(x=>form.querySelector('label[for="'+x+'"]')?.textContent||x).join('、')+'。':''}`;$('indication-field').hidden=currentState.mode==='follow';$('egfr').disabled=currentState.mode==='follow';$('print-summary').textContent=summary();}
+ function paperRenderLines(node,text,kind){
+  const lines=text.split(/\r?\n/);
+  const fragment=document.createDocumentFragment();
+  const headings={
+    pd:/^(?:處方|治療目標|評估與追蹤|追蹤|安全核對|處方摘要|產品盤點)[：:]$/,
+    nirs:/^治療後複評[：:]$/,
+    incremental:/^(?:輸入資料|判斷依據|下一步)[：:]$/,
+    tpn:/^[一二三四五六七八九十]+、/
+  };
+  const isKey={
+    pd:/^(?:優先模式|平均腎臟清除率|實測總 weekly Kt\/V|初始處方)[：:]|^實測總 weekly Kt\/V[：:]/,
+    nirs:/^(?:參考目標 SpO₂|P\/F)[：:]/,
+    incremental:/^$/,
+    tpn:/^(?:合計約|總熱量約)/
+  };
+  const isDecision=/^(?:優先模式|結論|評估)[：:]/;
+  const isWarning=/^(?:【示範個案|警示|待補|未經|本工具未經|本試算供|門檻屬|尚無 PET|尚無腹膜)/;
+  const plain=[];
+  function line(text, cls){
+    const span=document.createElement('span');
+    span.className=cls||'paper-line';
+    span.textContent=text;
+    fragment.append(span);
+  }
+  const keys=[];
+  lines.forEach((content,i)=>{
+    if((kind==='pd'&&/^優先模式[：:]|^理由[：:]/.test(content))||
+       (kind==='nirs'&&/^(?:評估|參考目標 SpO₂|P\/F|待補)[：:]/.test(content))){
+      keys.push(content);
+    } else plain.push([content,i]);
+  });
+  const keyClass=x=>isDecision.test(x)?'paper-decision':isWarning.test(x)?'paper-warning':isKey[kind].test(x)?'paper-key':'paper-line';
+  for(const [content,i] of plain){
+    if(i===0&&content.trim())line(content,'paper-title');
+    else if(content==='')fragment.append(document.createTextNode('\n'));
+    else if(headings[kind].test(content.trim()))line(content,'paper-section-title');
+    else if(i<=2&&(/^(?:日期[：:]|\d{4})/.test(content)||/台北時間/.test(content)))line(content,'paper-meta');
+    else line(content,keyClass(content));
+    if(i===2)for(const k of keys)line(k,keyClass(k));
+  }
+  if(lines.length<=2)for(const k of keys)line(k,keyClass(k));
+  node.replaceChildren(fragment);
+}
+ function update(){currentState=read();currentResult=PD.evaluate(currentState);const r=currentResult;$('result').dataset.level=r.level;$('result-label').textContent=levelLabels[r.level];$('result-title').textContent=r.title;$('result-intro').textContent=r.intro;list($('result-reasons'),r.reasons);list($('result-actions'),r.actions);$('progress').style.width=(r.complete/r.total*100)+'%';$('completion').textContent=`核心資料 ${r.complete} / ${r.total} 項已填寫。${r.missing.length?'仍缺：'+r.missing.map(x=>form.querySelector('label[for="'+x+'"]')?.textContent||x).join('、')+'。':''}`;$('indication-field').hidden=currentState.mode==='follow';$('egfr').disabled=currentState.mode==='follow';paperRenderLines($('print-summary'),summary(),'incremental');}
  function summary(){const now=new Date().toLocaleString('zh-TW',{timeZone:'Asia/Taipei',hour12:false});const r=currentResult;const lines=['漸進式腹膜透析｜臨床評估摘要',now+'（台北時間）',currentState.mode==='start'?'評估：啟動及低劑量適用性':'評估：PD追蹤與增量','結論：'+r.title,r.intro,'','輸入資料：'];form.querySelectorAll('input[id],select[id]').forEach(el=>{if((el.closest('[hidden]'))||el.disabled)return;const label=form.querySelector('label[for="'+el.id+'"]')?.textContent||el.closest('label')?.textContent.trim()||el.id;const val=el.type==='checkbox'?(el.checked?'已勾選':'未勾選（不等於已排除）'):el.tagName==='SELECT'?(el.value?el.selectedOptions[0].textContent:'未知'):(el.value||'未知');lines.push(label+'：'+val)});return lines.concat(['','判斷依據：',...r.reasons.map(x=>'• '+x),'','下一步：',...r.actions.map(x=>'• '+x),'','門檻屬院內操作草案；非經驗證評分，實際處方由醫師確認。','參考：KDIGO 2024；ISPD goal-directed PD 2020。']).join('\n');}
  form.addEventListener('input',update);form.addEventListener('change',update);form.addEventListener('reset',()=>setTimeout(update,0));
  let toastTimer;function toast(s){clearTimeout(toastTimer);$('toast').textContent=s;toastTimer=setTimeout(()=>{$('toast').textContent=''},4000);}
