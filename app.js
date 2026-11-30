@@ -98,7 +98,7 @@ if(typeof document!=='undefined'){
   const keys=[];
   lines.forEach((content,i)=>{
     if((kind==='pd'&&/^優先模式[：:]|^理由[：:]/.test(content))||
-       (kind==='nirs'&&/^(?:評估|參考目標 SpO₂|P\/F|待補)[：:]/.test(content))){
+       (kind==='nirs'&&/^(?:評估|參考目標 SpO₂|P\/F|待補)[：:]/.test(content))||(kind==='incremental'&&/^結論[：:]/.test(content))){
       keys.push(content);
     } else plain.push([content,i]);
   });
@@ -109,9 +109,9 @@ if(typeof document!=='undefined'){
     else if(headings[kind].test(content.trim()))line(content,'paper-section-title');
     else if(i<=2&&(/^(?:日期[：:]|\d{4})/.test(content)||/台北時間/.test(content)))line(content,'paper-meta');
     else line(content,keyClass(content));
-    if(i===2)for(const k of keys)line(k,keyClass(k));
+    if(i===0)for(const k of keys)line(k,keyClass(k));
   }
-  if(lines.length<=2)for(const k of keys)line(k,keyClass(k));
+  if(!plain.some(([,i])=>i===0))for(const k of keys)line(k,keyClass(k));
   node.replaceChildren(fragment);
 }
  function update(){currentState=read();currentResult=PD.evaluate(currentState);const r=currentResult;$('result').dataset.level=r.level;$('result-label').textContent=levelLabels[r.level];$('result-title').textContent=r.title;$('result-intro').textContent=r.intro;list($('result-reasons'),r.reasons);list($('result-actions'),r.actions);$('progress').style.width=(r.complete/r.total*100)+'%';$('completion').textContent=`核心資料 ${r.complete} / ${r.total} 項已填寫。${r.missing.length?'仍缺：'+r.missing.map(x=>form.querySelector('label[for="'+x+'"]')?.textContent||x).join('、')+'。':''}`;$('indication-field').hidden=currentState.mode==='follow';$('egfr').disabled=currentState.mode==='follow';paperRenderLines($('print-summary'),summary(),'incremental');}
